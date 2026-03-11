@@ -1,8 +1,15 @@
-import React, { useContext, useEffect, useState, useCallback, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, {
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+  useRef,
+} from "react";
+import { useNavigate } from "react-router-dom";
 import {
   CS_CALL,
   CS_CHECK,
+  CS_DISCONNECT,
   CS_FOLD,
   CS_JOIN_TABLE,
   CS_LEAVE_TABLE,
@@ -13,10 +20,11 @@ import {
   SC_TABLE_JOINED,
   SC_TABLE_LEFT,
   SC_TABLE_UPDATED,
-} from '../../core/actions';
-import socketContext from '../websocket/socketContext';
-import GameContext from './gameContext';
-import logger from '../../utils/logger';
+} from "../../core/actions";
+import { ROUTES } from "../../constants/routes";
+import socketContext from "../websocket/socketContext";
+import GameContext from "./gameContext";
+import logger from "../../utils/logger";
 
 const TURN_TIMEOUT_MS = 15000; // 15 seconds
 
@@ -62,14 +70,17 @@ const GameState = ({ children }) => {
   /**
    * Join a poker table
    */
-  const joinTable = useCallback((tableId) => {
-    if (!socket || !socket.connected) {
-      logger.warn('Cannot join table: Socket not connected');
-      return;
-    }
-    logger.socket(CS_JOIN_TABLE, tableId);
-    socket.emit(CS_JOIN_TABLE, tableId);
-  }, [socket]);
+  const joinTable = useCallback(
+    (tableId) => {
+      if (!socket || !socket.connected) {
+        logger.warn("Cannot join table: Socket not connected");
+        return;
+      }
+      logger.socket(CS_JOIN_TABLE, tableId);
+      socket.emit(CS_JOIN_TABLE, tableId);
+    },
+    [socket],
+  );
 
   /**
    * Stand up from current seat
@@ -115,48 +126,58 @@ const GameState = ({ children }) => {
   /**
    * Leave current table
    */
-  const leaveTable = useCallback(() => {
-    if (!socket || !socket.connected) {
-      navigate('/');
-      return;
-    }
+  const leaveTable = useCallback(
+    (redirect = true) => {
+      standUp();
 
-    standUp();
+      if (socket?.connected) {
+        if (currentTableRef.current?.id) {
+          socket.emit(CS_LEAVE_TABLE, currentTableRef.current.id);
+        }
+        try {
+          socket.emit(CS_DISCONNECT);
+        } catch {}
+      }
 
-    if (currentTableRef.current?.id) {
-      socket.emit(CS_LEAVE_TABLE, currentTableRef.current.id);
-    }
+      setCurrentTable(null);
+      setMessages([]);
+      setSeatId(null);
 
-    setCurrentTable(null);
-    setMessages([]);
-    setSeatId(null);
-    navigate('/');
-  }, [socket, navigate, standUp]);
+      if (redirect) navigate(ROUTES.HOME);
+    },
+    [socket, navigate, standUp],
+  );
 
   /**
    * Sit down at a seat
    */
-  const sitDown = useCallback((tableId, seatIdNum, amount) => {
-    if (!socket || !socket.connected) {
-      logger.warn('Cannot sit down: Socket not connected');
-      return;
-    }
-    logger.socket(CS_SIT_DOWN, { tableId, seatId: seatIdNum, amount });
-    socket.emit(CS_SIT_DOWN, { tableId, seatId: seatIdNum, amount });
-    setSeatId(seatIdNum);
-  }, [socket]);
+  const sitDown = useCallback(
+    (tableId, seatIdNum, amount) => {
+      if (!socket || !socket.connected) {
+        logger.warn("Cannot sit down: Socket not connected");
+        return;
+      }
+      logger.socket(CS_SIT_DOWN, { tableId, seatId: seatIdNum, amount });
+      socket.emit(CS_SIT_DOWN, { tableId, seatId: seatIdNum, amount });
+      setSeatId(seatIdNum);
+    },
+    [socket],
+  );
 
   /**
    * Rebuy chips
    */
-  const rebuy = useCallback((tableId, seatIdNum, amount) => {
-    if (!socket || !socket.connected) {
-      logger.warn('Cannot rebuy: Socket not connected');
-      return;
-    }
-    logger.socket(CS_REBUY, { tableId, seatId: seatIdNum, amount });
-    socket.emit(CS_REBUY, { tableId, seatId: seatIdNum, amount });
-  }, [socket]);
+  const rebuy = useCallback(
+    (tableId, seatIdNum, amount) => {
+      if (!socket || !socket.connected) {
+        logger.warn("Cannot rebuy: Socket not connected");
+        return;
+      }
+      logger.socket(CS_REBUY, { tableId, seatId: seatIdNum, amount });
+      socket.emit(CS_REBUY, { tableId, seatId: seatIdNum, amount });
+    },
+    [socket],
+  );
 
   /**
    * Check action
@@ -181,15 +202,18 @@ const GameState = ({ children }) => {
   /**
    * Raise bet
    */
-  const raise = useCallback((amount) => {
-    if (!socket || !socket.connected || !currentTableRef.current?.id) {
-      return;
-    }
-    socket.emit(CS_RAISE, { 
-      tableId: currentTableRef.current.id, 
-      amount: Number(amount) 
-    });
-  }, [socket]);
+  const raise = useCallback(
+    (amount) => {
+      if (!socket || !socket.connected || !currentTableRef.current?.id) {
+        return;
+      }
+      socket.emit(CS_RAISE, {
+        tableId: currentTableRef.current.id,
+        amount: Number(amount),
+      });
+    },
+    [socket],
+  );
 
   // Register socket event listeners
   useEffect(() => {
@@ -233,22 +257,22 @@ const GameState = ({ children }) => {
     };
   }, [socket, addMessage]);
 
-  // Handle page unload
+  // Handle page unload — emit leave event without navigating
   useEffect(() => {
     const handleUnload = () => {
-      if (currentTableRef.current) {
-        leaveTable();
+      if (currentTableRef.current?.id && socket?.connected) {
+        socket.emit(CS_LEAVE_TABLE, currentTableRef.current.id);
       }
     };
 
-    window.addEventListener('beforeunload', handleUnload);
-    window.addEventListener('pagehide', handleUnload);
+    window.addEventListener("beforeunload", handleUnload);
+    window.addEventListener("pagehide", handleUnload);
 
     return () => {
-      window.removeEventListener('beforeunload', handleUnload);
-      window.removeEventListener('pagehide', handleUnload);
+      window.removeEventListener("beforeunload", handleUnload);
+      window.removeEventListener("pagehide", handleUnload);
     };
-  }, [leaveTable]);
+  }, [socket]);
 
   const contextValue = React.useMemo(
     () => ({
@@ -266,13 +290,25 @@ const GameState = ({ children }) => {
       raise,
       rebuy,
     }),
-    [messages, currentTable, seatId, joinTable, leaveTable, sitDown, standUp, addMessage, fold, check, call, raise, rebuy]
+    [
+      messages,
+      currentTable,
+      seatId,
+      joinTable,
+      leaveTable,
+      sitDown,
+      standUp,
+      addMessage,
+      fold,
+      check,
+      call,
+      raise,
+      rebuy,
+    ],
   );
 
   return (
-    <GameContext.Provider value={contextValue}>
-      {children}
-    </GameContext.Provider>
+    <GameContext.Provider value={contextValue}>{children}</GameContext.Provider>
   );
 };
 

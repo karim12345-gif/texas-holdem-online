@@ -1,25 +1,25 @@
-import React, { useContext, useEffect, useState, useMemo, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
-import Container from '../components/layout/Container';
-import Button from '../components/buttons/Button';
-import gameContext from '../context/game/gameContext';
-import socketContext from '../context/websocket/socketContext';
-import globalContext from '../context/global/globalContext';
-import PokerTable from '../components/game/PokerTable';
-import { RotateDevicePrompt } from '../components/game/RotateDevicePrompt';
-import { PositionedUISlot } from '../components/game/PositionedUISlot';
-import { PokerTableWrapper } from '../components/game/PokerTableWrapper';
-import { Seat } from '../components/game/Seat/Seat';
-import { InfoPill } from '../components/game/InfoPill';
-import { GameUI } from '../components/game/GameUI';
-import { GameStateInfo } from '../components/game/GameStateInfo';
-import BrandingImage from '../components/game/BrandingImage';
-import PokerCard from '../components/game/PokerCard';
-import background from '../assets/img/background.png';
-import LoadingScreen from '../components/loading/LoadingScreen';
-import { CS_FETCH_LOBBY_INFO } from '../core/actions';
-import logger from '../utils/logger';
-import './Play.scss';
+import React, { useContext, useEffect, useState, useMemo, useRef } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import Container from "../components/layout/Container";
+import Button from "../components/buttons/Button";
+import gameContext from "../context/game/gameContext";
+import socketContext from "../context/websocket/socketContext";
+import globalContext from "../context/global/globalContext";
+import PokerTable from "../components/game/PokerTable";
+import { RotateDevicePrompt } from "../components/game/RotateDevicePrompt";
+import { PositionedUISlot } from "../components/game/PositionedUISlot";
+import { PokerTableWrapper } from "../components/game/PokerTableWrapper";
+import { Seat } from "../components/game/Seat/Seat";
+import { InfoPill } from "../components/game/InfoPill";
+import { GameUI } from "../components/game/GameUI";
+import { GameStateInfo } from "../components/game/GameStateInfo";
+import BrandingImage from "../components/game/BrandingImage";
+import PokerCard from "../components/game/PokerCard";
+import background from "../assets/img/background.png";
+import LoadingScreen from "../components/loading/LoadingScreen";
+import { CS_FETCH_LOBBY_INFO } from "../core/actions";
+import logger from "../utils/logger";
+import "./Play.scss";
 
 /**
  * Play Page Component
@@ -29,9 +29,20 @@ const Play = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { socket, reconnect } = useContext(socketContext);
-  const { walletAddress: contextWallet, setWalletAddress, setLobbyReady, lobbyReady, userName, id } = useContext(globalContext);
+  const {
+    walletAddress: contextWallet,
+    setWalletAddress,
+    setLobbyReady,
+    lobbyReady,
+    userName,
+    id,
+  } = useContext(globalContext);
   // Use location state or localStorage fallback (context may not have updated yet after login)
-  const walletAddress = contextWallet || location.state?.walletAddress || localStorage.getItem('playWalletAddress') || '';
+  const walletAddress =
+    contextWallet ||
+    location.state?.walletAddress ||
+    localStorage.getItem("playWalletAddress") ||
+    "";
 
   // Trigger connection when landing on Play (socket may have failed during login)
   useEffect(() => {
@@ -78,12 +89,44 @@ const Play = () => {
       setLoadError(
         !socket?.connected
           ? 'Connection failed. Ensure both servers are running (npm start) and you see "Server is running on port 7777" in the terminal. Then click Retry.'
-          : 'Taking longer than expected. The server may be busy.',
+          : "Taking longer than expected. The server may be busy.",
       );
     }, 25000);
 
     return () => clearTimeout(timer);
   }, [walletAddress, currentTable, socket?.connected]);
+
+  // Session restore: if we have a stored token but context was lost (page
+  // refresh / direct navigation), re-fetch the user profile so walletAddress
+  // is available without forcing the user to log in again.
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    if (!token || contextWallet) return; // already have context, or no token
+
+    const apiBase = config.apiBaseUrl || "";
+    const url = apiBase
+      ? `${apiBase.replace(/\/$/, "")}/api/auth`
+      : "/api/auth";
+
+    setAuthToken(token);
+    axios
+      .get(url, { headers: { "x-auth-token": token } })
+      .then((res) => {
+        const user = res.data;
+        const email = user.email || user.name || "";
+        if (email) {
+          setWalletAddress(email);
+          localStorage.setItem("playWalletAddress", email);
+        }
+      })
+      .catch(() => {
+        // Token expired / invalid — clear it and redirect to login
+        localStorage.removeItem("token");
+        localStorage.removeItem("playWalletAddress");
+        navigate("/login");
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Sync walletAddress to context if we got it from location/localStorage
   useEffect(() => {
@@ -95,19 +138,20 @@ const Play = () => {
   // Register player when socket connects (once per play session)
   useEffect(() => {
     if (!walletAddress) {
-      navigate('/');
+      // Only redirect if there is genuinely no token either
+      if (!localStorage.getItem("token")) navigate("/login");
       return;
     }
     if (!socket?.connected || hasRegisteredRef.current) return;
 
     hasRegisteredRef.current = true;
-    const username = userName || walletAddress || `Player_${id || 'Guest'}`;
-    logger.info('Registering player:', { walletAddress, username });
+    const username = userName || walletAddress || `Player_${id || "Guest"}`;
+    logger.info("Registering player:", { walletAddress, username });
 
     socket.emit(CS_FETCH_LOBBY_INFO, {
       walletAddress,
       socketId: socket.id,
-      gameId: 'demo-game',
+      gameId: "demo-game",
       username,
     });
   }, [socket, walletAddress, userName, id, navigate]);
@@ -116,21 +160,34 @@ const Play = () => {
   useEffect(() => {
     if (!lobbyReady || !socket?.connected || hasJoinedTable) return;
 
-    logger.info('Lobby ready, joining table');
+    logger.info("Lobby ready, joining table");
     setHasJoinedTable(true);
     joinTable(1);
   }, [lobbyReady, socket?.connected, hasJoinedTable, joinTable]);
 
-  // Cleanup on unmount
+  // Keep a ref to the latest socket + leaveTable so the cleanup effect
+  // can access them without listing them as deps (which would cause the
+  // cleanup to run on every socket change instead of only on unmount).
+  const socketForCleanup = useRef(socket);
+  const leaveTableForCleanup = useRef(leaveTable);
+  useEffect(() => {
+    socketForCleanup.current = socket;
+  }, [socket]);
+  useEffect(() => {
+    leaveTableForCleanup.current = leaveTable;
+  }, [leaveTable]);
+
+  // Cleanup on unmount ONLY (empty deps is intentional)
   useEffect(() => {
     return () => {
       hasRegisteredRef.current = false;
       setLobbyReady?.(false);
-      if (socket?.connected) {
-        leaveTable();
+      if (socketForCleanup.current?.connected) {
+        leaveTableForCleanup.current?.(false); // false = don't navigate
       }
     };
-  }, [socket, setLobbyReady, leaveTable]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Update bet amount based on table state
   useEffect(() => {
@@ -149,24 +206,24 @@ const Play = () => {
   const containerStyles = useMemo(
     () => ({
       backgroundImage: `url(${background})`,
-      backgroundRepeat: 'no-repeat',
-      backgroundSize: 'contain',
-      backgroundPosition: 'center center',
-      backgroundAttachment: 'fixed',
-      backgroundColor: 'black',
+      backgroundRepeat: "no-repeat",
+      backgroundSize: "contain",
+      backgroundPosition: "center center",
+      backgroundAttachment: "fixed",
+      backgroundColor: "black",
     }),
-    []
+    [],
   );
 
   const loadingContainerStyles = useMemo(
     () => ({
       ...containerStyles,
-      display: 'flex',
-      justifyContent: 'center',
-      alignItems: 'center',
-      flexDirection: 'column',
+      display: "flex",
+      justifyContent: "center",
+      alignItems: "center",
+      flexDirection: "column",
     }),
-    [containerStyles]
+    [containerStyles],
   );
 
   // Show error state with retry option
@@ -177,8 +234,8 @@ const Play = () => {
         style={loadingContainerStyles}
         className="play-area"
       >
-        <div style={{ color: 'white', textAlign: 'center', padding: '2rem' }}>
-          <p style={{ marginBottom: '1rem' }}>{loadError}</p>
+        <div style={{ color: "white", textAlign: "center", padding: "2rem" }}>
+          <p style={{ marginBottom: "1rem" }}>{loadError}</p>
           <Button
             onClick={() => {
               setLoadError(null);
@@ -211,18 +268,14 @@ const Play = () => {
   return (
     <>
       <RotateDevicePrompt />
-      <Container
-        fullHeight
-        style={containerStyles}
-        className="play-area"
-      >
+      <Container fullHeight style={containerStyles} className="play-area">
         {currentTable && (
           <>
             <PositionedUISlot
               top="2vh"
               left="1.5rem"
               scale="0.65"
-              style={{ zIndex: '50' }}
+              style={{ zIndex: "50" }}
             >
               <Button small secondary onClick={leaveTable}>
                 Leave
@@ -293,7 +346,7 @@ const Play = () => {
                 top="-25%"
                 scale="0.55"
                 origin="top center"
-                style={{ zIndex: '1' }}
+                style={{ zIndex: "1" }}
               >
                 <BrandingImage></BrandingImage>
               </PositionedUISlot>
@@ -302,10 +355,10 @@ const Play = () => {
                 origin="center center"
                 scale="0.60"
                 style={{
-                  display: 'flex',
-                  textAlign: 'center',
-                  justifyContent: 'center',
-                  alignItems: 'center',
+                  display: "flex",
+                  textAlign: "center",
+                  justifyContent: "center",
+                  alignItems: "center",
                 }}
               >
                 {currentTable.board && currentTable.board.length > 0 && (
@@ -358,7 +411,7 @@ const Play = () => {
           )}
       </Container>
     </>
-  )
-}
+  );
+};
 
-export default Play
+export default Play;

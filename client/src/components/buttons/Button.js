@@ -1,9 +1,17 @@
-import styled, { css } from 'styled-components';
-import PropTypes from 'prop-types';
+import styled, { css } from "styled-components";
+import PropTypes from "prop-types";
 
 // Use shouldForwardProp to filter out styled-components props
 const Button = styled.button.withConfig({
-  shouldForwardProp: (prop) => !['primary', 'secondary', 'small', 'large', 'fullWidth', 'fullWidthOnMobile'].includes(prop),
+  shouldForwardProp: (prop) =>
+    ![
+      "primary",
+      "secondary",
+      "small",
+      "large",
+      "fullWidth",
+      "fullWidthOnMobile",
+    ].includes(prop),
 })`
   display: inline-flex;
   align-items: center;
@@ -13,8 +21,17 @@ const Button = styled.button.withConfig({
   outline: none;
   border: 2px solid;
   background-color: transparent;
-  border-image: linear-gradient(to bottom, ${(props) => props.theme.colors.borderFColor}, ${(props) => props.theme.colors.borderSColor}) 2;
-  background-image: linear-gradient(to bottom, ${(props) => props.theme.colors.buttonFColor}, ${(props) => props.theme.colors.buttonSColor});
+  border-image: linear-gradient(
+      to bottom,
+      ${(props) => props.theme.colors.borderFColor},
+      ${(props) => props.theme.colors.borderSColor}
+    )
+    2;
+  background-image: linear-gradient(
+    to bottom,
+    ${(props) => props.theme.colors.buttonFColor},
+    ${(props) => props.theme.colors.buttonSColor}
+  );
   background-origin: border-box;
   color: white;
   clip-path: polygon(
@@ -37,14 +54,18 @@ const Button = styled.button.withConfig({
   transition: all 0.3s;
 
   &:visited {
+    color: white;
   }
 
   &:hover,
   &:active {
+    color: white;
   }
 
-  &:focus {
+  &:focus,
+  &:focus-visible {
     outline: none;
+    color: white;
   }
 
   &:disabled {
@@ -53,11 +74,11 @@ const Button = styled.button.withConfig({
   ${(props) =>
     props.primary &&
     css`
-      ${'' /* color: ${(props) => props.theme.colors.primaryCta}; */}
+      ${"" /* color: ${(props) => props.theme.colors.primaryCta}; */}
       padding: ${(props) => {
-        if (props.large) return 'calc(1rem - 2px) calc(2rem - 2px)';
-        else if (props.small) return 'calc(0.5rem - 2px) calc(1rem - 2px)';
-        else return 'calc(0.75rem - 2px) calc(1.5rem - 2px)';
+        if (props.large) return "calc(1rem - 2px) calc(2rem - 2px)";
+        else if (props.small) return "calc(0.5rem - 2px) calc(1rem - 2px)";
+        else return "calc(0.75rem - 2px) calc(1.5rem - 2px)";
       }};
 
       &,

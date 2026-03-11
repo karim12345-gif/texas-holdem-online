@@ -1,15 +1,16 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import Container from '../components/layout/Container';
-import HeadingWithLogo from '../components/typography/HeadingWithLogo';
-import Button from '../components/buttons/Button';
-import { FormGroup } from '../components/forms/FormGroup';
-import { Label } from '../components/forms/Label';
-import { Input } from '../components/forms/Input';
-import { Form } from '../components/forms/Form';
-import RelativeWrapper from '../components/layout/RelativeWrapper';
-import { useAuth } from '../hooks/useAuth';
-import useScrollToTopOnPageLoad from '../hooks/useScrollToTopOnPageLoad';
+import React, { useState } from "react";
+import { Link, Navigate } from "react-router-dom";
+import { ROUTES } from "../constants/routes";
+import Container from "../components/layout/Container";
+import HeadingWithLogo from "../components/typography/HeadingWithLogo";
+import Button from "../components/buttons/Button";
+import { FormGroup } from "../components/forms/FormGroup";
+import { Label } from "../components/forms/Label";
+import { Input } from "../components/forms/Input";
+import { Form } from "../components/forms/Form";
+import RelativeWrapper from "../components/layout/RelativeWrapper";
+import { useAuth } from "../hooks/useAuth";
+import useScrollToTopOnPageLoad from "../hooks/useScrollToTopOnPageLoad";
 
 /**
  * Login Page Component
@@ -17,10 +18,11 @@ import useScrollToTopOnPageLoad from '../hooks/useScrollToTopOnPageLoad';
  */
 const Login = () => {
   const [formData, setFormData] = useState({
-    email: '',
-    password: '',
+    email: "",
+    password: "",
   });
-  const { login, loading } = useAuth();
+  const { login, loading, error } = useAuth();
+  const [redirectToPlay, setRedirectToPlay] = useState(false);
 
   useScrollToTopOnPageLoad();
 
@@ -33,8 +35,11 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    await login(email, password);
+    const result = await login(email, password);
+    if (result?.success) setRedirectToPlay(true);
   };
+
+  if (redirectToPlay) return <Navigate to={ROUTES.PLAY} replace />;
 
   return (
     <RelativeWrapper>
@@ -77,13 +82,34 @@ const Login = () => {
               autoComplete="current-password"
             />
           </FormGroup>
+          {error && (
+            <div
+              role="alert"
+              style={{
+                color: "#dc3545",
+                background: "#fff5f5",
+                border: "1px solid #f5c6cb",
+                borderRadius: "6px",
+                padding: "0.6rem 1rem",
+                marginBottom: "0.75rem",
+                fontSize: "0.9rem",
+              }}
+            >
+              {error}
+            </div>
+          )}
           <Button type="submit" primary disabled={loading}>
-            {loading ? 'Logging in...' : 'Login'}
+            {loading ? "Logging in..." : "Login"}
           </Button>
-          <Button as={Link} to="/register" secondary style={{ marginTop: '1rem' }}>
+          <Button
+            as={Link}
+            to="/register"
+            secondary
+            style={{ marginTop: "1rem" }}
+          >
             Don't have an account? Register
           </Button>
-          <Button as={Link} to="/" secondary style={{ marginTop: '0.5rem' }}>
+          <Button as={Link} to="/" secondary style={{ marginTop: "0.5rem" }}>
             Back to Home
           </Button>
         </Form>
